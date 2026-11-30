@@ -16,7 +16,7 @@ flowchart TD
   question[User question] --> rephrase["Groq rewrites the question using chat history"]
   rephrase --> retrieve["Retrieve the top 4 chunks from Chroma"]
   chroma --> retrieve
-  retrieve --> generate["Groq llama-3.3-70b-versatile answers from context only"]
+  retrieve --> generate["Groq openai/gpt-oss-20b answers from context only"]
   generate --> ui["Streamlit shows the answer and source snippets"]
 ```
 
@@ -75,7 +75,7 @@ All settings live in `.env`:
 | Variable        | Default                                  | Description            |
 | --------------- | ---------------------------------------- | ---------------------- |
 | `GROQ_API_KEY`  | *(required)*                             | Groq API key           |
-| `CHAT_MODEL`    | `llama-3.3-70b-versatile`                | Groq chat model        |
+| `CHAT_MODEL`    | `openai/gpt-oss-20b`                | Groq chat model        |
 | `EMBED_MODEL`   | `sentence-transformers/all-MiniLM-L6-v2` | Local embedding model  |
 | `CHROMA_DIR`    | `chroma_db`                              | Vector store directory |
 | `DATA_DIR`      | `data`                                   | Source documents       |
