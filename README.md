@@ -68,6 +68,23 @@ python -m src.ingest report.pdf # or ingest specific files
 
 The index persists in `chroma_db/`, so you only need to ingest each document once.
 
+Ingesting a file again replaces the chunks stored for that file earlier, so running
+ingest twice, or ingesting an edited version of a file, does not add duplicates or
+leave outdated chunks. Chunks from other files are kept.
+
+If a path does not exist, is a directory, or cannot be read (for example a corrupt
+PDF or a text file that is not UTF-8), the CLI prints a short message, still
+ingests the other files, and exits with code `1`. Otherwise it exits with code `0`.
+
+### Tests
+
+The tests run offline with a fake embedding function and a temporary index, so
+they need no model download and no Groq API key:
+
+```powershell
+python -m unittest discover -s tests
+```
+
 ## Configuration
 
 All settings live in `.env`:
@@ -98,3 +115,5 @@ chroma_db/        Persistent vector index (auto-created)
 - If you change `EMBED_MODEL`, delete the `chroma_db/` folder and re-ingest —
   embeddings from different models are incompatible.
 - To rebuild the index from scratch, delete `chroma_db/` and re-ingest.
+- Files deleted from `data/` stay in the index until you rebuild it, because
+  re-ingesting only replaces the files you ingest.
