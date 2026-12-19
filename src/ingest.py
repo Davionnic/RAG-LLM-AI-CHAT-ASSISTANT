@@ -5,6 +5,7 @@ Run from the project root:
     python -m src.ingest a.pdf b.md # ingest specific files
 """
 
+import hashlib
 import sys
 from pathlib import Path
 
@@ -57,18 +58,42 @@ def split_documents(docs: list[Document]) -> list[Document]:
     return splitter.split_documents(docs)
 
 
+def chunk_id(chunk: Document) -> str:
+    """Stable ID for a chunk, derived from its source file and text.
+
+    The same chunk from the same file always gets the same ID, so storing it
+    again replaces the existing entry instead of adding a duplicate.
+    """
+    key = f"{chunk.metadata.get('source', '')}\0{chunk.page_content}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
 def ingest_paths(paths: list[Path]) -> int:
-    """Ingest the given files into the vector store. Returns chunk count added."""
+    """Ingest the given files into the vector store. Returns chunk count stored.
+
+    Re-ingesting a file replaces the chunks stored for it earlier, so running
+    ingest again (or uploading an edited version of a file) does not leave
+    duplicate or outdated chunks in the index.
+    """
     docs = load_documents(paths)
     if not docs:
         return 0
     chunks = split_documents(docs)
-    get_vector_store().add_documents(chunks)
-    return len(chunks)
+
+    # Identical chunks (for example the same file listed twice) share an ID.
+    unique: dict[str, Document] = {}
+    for chunk in chunks:
+        unique.setdefault(chunk_id(chunk), chunk)
+
+    store = get_vector_store()
+    sources = sorted({doc.metadata["source"] for doc in docs})
+    store.delete(where={"source": {"$in": sources}})
+    store.add_documents(list(unique.values()), ids=list(unique))
+    return len(unique)
 
 
 def ingest_directory() -> int:
-    """Ingest every supported file in DATA_DIR. Returns chunk count added."""
+    """Ingest every supported file in DATA_DIR. Returns chunk count stored."""
     paths = [
         p
         for p in sorted(config.DATA_DIR.glob("*"))
