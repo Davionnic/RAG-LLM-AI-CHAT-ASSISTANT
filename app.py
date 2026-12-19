@@ -22,7 +22,9 @@ def save_and_ingest(uploaded_files) -> int:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
     for uf in uploaded_files:
-        dest = config.DATA_DIR / uf.name
+        # Keep only the file name so an upload name containing a path
+        # (for example from a directory upload) cannot write outside DATA_DIR.
+        dest = config.DATA_DIR / Path(uf.name.replace("\\", "/")).name
         dest.write_bytes(uf.getbuffer())
         paths.append(dest)
     return ingest_paths(paths)
