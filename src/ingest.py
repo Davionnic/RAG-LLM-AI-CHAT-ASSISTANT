@@ -116,14 +116,35 @@ def index_size() -> int:
         return 0
 
 
-def main() -> None:
+def main() -> int:
+    """CLI entry point. Returns 0 on success, 1 if any file could not be ingested."""
     args = sys.argv[1:]
+    failed = False
     if args:
-        count = ingest_paths([Path(a) for a in args])
+        count = 0
+        for arg in args:
+            path = Path(arg)
+            if not path.exists():
+                print(f"File not found: {arg}")
+                failed = True
+                continue
+            if not path.is_file():
+                print(f"Not a file: {arg}")
+                failed = True
+                continue
+            # Ingest one file at a time so one unreadable file (for example a
+            # corrupt PDF) does not stop the others or end in a traceback.
+            try:
+                count += ingest_paths([path])
+            except Exception as exc:
+                reason = exc.__cause__ or exc
+                print(f"Could not read {path.name}: {reason}")
+                failed = True
     else:
         count = ingest_directory()
-    print(f"Done. Added {count} chunk(s). Index now holds {index_size()} chunk(s).")
+    print(f"Done. Stored {count} chunk(s). Index now holds {index_size()} chunk(s).")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

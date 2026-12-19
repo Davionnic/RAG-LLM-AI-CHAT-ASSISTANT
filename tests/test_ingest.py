@@ -5,6 +5,7 @@ download, no network, and no Groq API key. The Chroma index is a temporary
 directory.
 """
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -94,6 +95,36 @@ class ReingestTests(IngestTestCase):
         path = self.write("data.csv", "a,b,c")
         self.assertEqual(ingest.ingest_paths([path]), 0)
         self.assertEqual(ingest.index_size(), 0)
+
+
+class CliTests(IngestTestCase):
+    def run_cli(self, *args):
+        with mock.patch.object(sys, "argv", ["src.ingest", *map(str, args)]):
+            return ingest.main()
+
+    def test_missing_file_is_reported_and_returns_error(self):
+        with mock.patch("builtins.print") as printed:
+            code = self.run_cli(self.tmp / "missing.txt")
+        self.assertEqual(code, 1)
+        messages = " ".join(str(c.args[0]) for c in printed.call_args_list)
+        self.assertIn("File not found", messages)
+
+    def test_directory_argument_is_reported(self):
+        self.assertEqual(self.run_cli(self.tmp), 1)
+
+    def test_unreadable_file_does_not_stop_the_other_files(self):
+        bad = self.tmp / "broken.pdf"
+        bad.write_bytes(b"this is not a pdf")
+        good = self.write("good.txt", "A readable document.")
+        with mock.patch("builtins.print"):
+            code = self.run_cli(bad, good)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.stored(), [("A readable document.", "good.txt")])
+
+    def test_successful_cli_run_returns_zero(self):
+        good = self.write("good.txt", "A readable document.")
+        with mock.patch("builtins.print"):
+            self.assertEqual(self.run_cli(good), 0)
 
 
 if __name__ == "__main__":
