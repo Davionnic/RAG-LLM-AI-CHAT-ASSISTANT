@@ -64,8 +64,10 @@ def to_messages(history: list[tuple[str, str]]) -> list[BaseMessage]:
     for role, content in history:
         if role == "user":
             messages.append(HumanMessage(content=content))
-        else:
+        elif role == "assistant":
             messages.append(AIMessage(content=content))
+        else:
+            raise ValueError(f"Unsupported chat history role: {role!r}")
     return messages
 
 
@@ -73,8 +75,11 @@ def answer(
     question: str, chat_history: list[tuple[str, str]] | None = None
 ) -> tuple[str, list[Document]]:
     """Answer a question. Returns (answer_text, source_documents)."""
+    cleaned = question.strip()
+    if not cleaned:
+        raise ValueError("Question must not be blank.")
     chain = build_chain()
     result = chain.invoke(
-        {"input": question, "chat_history": to_messages(chat_history or [])}
+        {"input": cleaned, "chat_history": to_messages(chat_history or [])}
     )
     return result["answer"], result.get("context", [])
