@@ -24,7 +24,10 @@ def save_and_ingest(uploaded_files) -> int:
     for uf in uploaded_files:
         # Keep only the file name so an upload name containing a path
         # (for example from a directory upload) cannot write outside DATA_DIR.
-        dest = config.DATA_DIR / Path(uf.name.replace("\\", "/")).name
+        safe_name = Path(uf.name.replace("\\", "/")).name
+        if safe_name in {"", ".", ".."}:
+            raise ValueError(f"Invalid upload filename: {uf.name!r}")
+        dest = config.DATA_DIR / safe_name
         dest.write_bytes(uf.getbuffer())
         paths.append(dest)
     return ingest_paths(paths)
@@ -43,7 +46,10 @@ with st.sidebar:
         try:
             with st.spinner("Embedding and indexing..."):
                 added = save_and_ingest(uploaded)
-            st.success(f"Indexed {added} chunk(s) from {len(uploaded)} file(s).")
+            if added == 0:
+                st.warning(f"No text chunks were extracted from {len(uploaded)} file(s).")
+            else:
+                st.success(f"Indexed {added} chunk(s) from {len(uploaded)} file(s).")
         except Exception as e:
             st.error(f"Ingestion failed: {e}")
 
@@ -91,13 +97,18 @@ if question := st.chat_input("Ask a question about your documents..."):
     ]
 
     with st.chat_message("assistant"):
+        failed = False
         try:
             with st.spinner("Thinking..."):
                 reply, source_docs = answer(question, history)
         except Exception as e:
+            failed = True
             reply, source_docs = f"Something went wrong: {e}", []
 
-        st.markdown(reply)
+        if failed:
+            st.error(reply)
+        else:
+            st.markdown(reply)
 
         sources = []
         seen = set()
@@ -118,6 +129,7 @@ if question := st.chat_input("Ask a question about your documents..."):
                     st.markdown(f"**{s['source']}**")
                     st.text(s["snippet"])
 
-    st.session_state.messages.append(
-        {"role": "assistant", "content": reply, "sources": sources}
-    )
+    if not failed:
+        st.session_state.messages.append(
+            {"role": "assistant", "content": reply, "sources": sources}
+        )
