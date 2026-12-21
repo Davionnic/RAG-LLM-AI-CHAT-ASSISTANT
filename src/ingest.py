@@ -88,12 +88,14 @@ def ingest_paths(paths: list[Path]) -> int:
     store = get_vector_store()
     sources = sorted({doc.metadata["source"] for doc in docs})
     store.delete(where={"source": {"$in": sources}})
+    if not unique:
+        return 0
     store.add_documents(list(unique.values()), ids=list(unique))
     return len(unique)
 
 
-def ingest_directory() -> int:
-    """Ingest every supported file in DATA_DIR. Returns chunk count stored."""
+def ingest_directory() -> tuple[int, bool]:
+    """Ingest every supported file in DATA_DIR. Returns (chunk_count, had_failure)."""
     paths = [
         p
         for p in sorted(config.DATA_DIR.glob("*"))
@@ -101,9 +103,18 @@ def ingest_directory() -> int:
     ]
     if not paths:
         print(f"No supported documents found in {config.DATA_DIR}")
-        return 0
+        return 0, False
     print(f"Ingesting {len(paths)} file(s): {', '.join(p.name for p in paths)}")
-    return ingest_paths(paths)
+    count = 0
+    failed = False
+    for path in paths:
+        try:
+            count += ingest_paths([path])
+        except Exception as exc:
+            reason = exc.__cause__ or exc
+            print(f"Could not read {path.name}: {reason}")
+            failed = True
+    return count, failed
 
 
 def index_size() -> int:
@@ -141,7 +152,7 @@ def main() -> int:
                 print(f"Could not read {path.name}: {reason}")
                 failed = True
     else:
-        count = ingest_directory()
+        count, failed = ingest_directory()
     print(f"Done. Stored {count} chunk(s). Index now holds {index_size()} chunk(s).")
     return 1 if failed else 0
 
