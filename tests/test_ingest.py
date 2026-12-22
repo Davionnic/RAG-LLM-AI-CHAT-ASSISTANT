@@ -68,6 +68,19 @@ class ReingestTests(IngestTestCase):
             self.stored(), [("The new version of the notes.", "notes.txt")]
         )
 
+    def test_failed_reingest_keeps_existing_chunks(self):
+        from langchain_chroma import Chroma
+
+        path = self.write("notes.txt", "Original chunk that must survive.")
+        ingest.ingest_paths([path])
+        path.write_text("Replacement chunk that fails.", encoding="utf-8")
+        with mock.patch.object(Chroma, "add_documents", side_effect=RuntimeError("write error")):
+            with self.assertRaisesRegex(RuntimeError, "write error"):
+                ingest.ingest_paths([path])
+        self.assertEqual(
+            self.stored(), [("Original chunk that must survive.", "notes.txt")]
+        )
+
     def test_reingesting_one_file_keeps_other_files(self):
         a = self.write("a.txt", "Content of file A.")
         b = self.write("b.txt", "Content of file B.")

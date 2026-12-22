@@ -87,10 +87,14 @@ def ingest_paths(paths: list[Path]) -> int:
 
     store = get_vector_store()
     sources = sorted({doc.metadata["source"] for doc in docs})
-    store.delete(where={"source": {"$in": sources}})
     if not unique:
+        store.delete(where={"source": {"$in": sources}})
         return 0
+    existing_ids = set(store.get(where={"source": {"$in": sources}}, include=[])["ids"])
     store.add_documents(list(unique.values()), ids=list(unique))
+    stale_ids = sorted(existing_ids - set(unique))
+    if stale_ids:
+        store.delete(ids=stale_ids)
     return len(unique)
 
 
