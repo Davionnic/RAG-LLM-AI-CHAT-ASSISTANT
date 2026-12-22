@@ -87,49 +87,52 @@ for msg in st.session_state.messages:
                     st.markdown(f"**{src_doc['source']}**")
                     st.text(src_doc["snippet"])
 
+def handle_chat_turn(messages: list[dict], question: str, answer_fn):
+    """Run one chat turn without leaving an orphaned user message on failure."""
+    cleaned = question.strip()
+    if not cleaned:
+        return None
+    history = [(m["role"], m["content"]) for m in messages]
+    try:
+        reply, source_docs = answer_fn(cleaned, history)
+    except Exception as exc:
+        return False, f"Something went wrong: {exc}", []
+    sources = []
+    seen = set()
+    for doc in source_docs:
+        key = (doc.metadata.get("source", "unknown"), doc.page_content[:80])
+        if key in seen:
+            continue
+        seen.add(key)
+        snippet = doc.page_content[:400]
+        if len(doc.page_content) > 400:
+            snippet += "..."
+        sources.append(
+            {"source": doc.metadata.get("source", "unknown"), "snippet": snippet}
+        )
+    messages.append({"role": "user", "content": cleaned})
+    messages.append({"role": "assistant", "content": reply, "sources": sources})
+    return True, reply, sources
+
+
 if question := st.chat_input("Ask a question about your documents..."):
-    st.session_state.messages.append({"role": "user", "content": question})
+    cleaned = question.strip()
+    if not cleaned:
+        st.stop()
+    with st.spinner("Thinking..."):
+        outcome = handle_chat_turn(st.session_state.messages, cleaned, answer)
+    failed = not outcome[0]
+    reply, sources = outcome[1], outcome[2]
+
     with st.chat_message("user"):
-        st.markdown(question)
-
-    history = [
-        (m["role"], m["content"]) for m in st.session_state.messages[:-1]
-    ]
-
+        st.markdown(cleaned)
     with st.chat_message("assistant"):
-        failed = False
-        try:
-            with st.spinner("Thinking..."):
-                reply, source_docs = answer(question, history)
-        except Exception as e:
-            failed = True
-            reply, source_docs = f"Something went wrong: {e}", []
-
         if failed:
             st.error(reply)
         else:
             st.markdown(reply)
-
-        sources = []
-        seen = set()
-        for doc in source_docs:
-            key = (doc.metadata.get("source", "unknown"), doc.page_content[:80])
-            if key in seen:
-                continue
-            seen.add(key)
-            snippet = doc.page_content[:400]
-            if len(doc.page_content) > 400:
-                snippet += "..."
-            sources.append(
-                {"source": doc.metadata.get("source", "unknown"), "snippet": snippet}
-            )
         if sources:
             with st.expander("Sources"):
                 for s in sources:
                     st.markdown(f"**{s['source']}**")
                     st.text(s["snippet"])
-
-    if not failed:
-        st.session_state.messages.append(
-            {"role": "assistant", "content": reply, "sources": sources}
-        )
