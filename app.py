@@ -75,7 +75,7 @@ st.caption(
     "(Groq) + Chroma."
 )
 
-if index_size() == 0:
+if n_chunks == 0:
     st.info("No documents indexed yet. Upload files in the sidebar to get started.")
 
 for msg in st.session_state.messages:

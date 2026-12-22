@@ -96,6 +96,12 @@ class ReingestTests(IngestTestCase):
         self.assertEqual(ingest.ingest_paths([path]), 0)
         self.assertEqual(ingest.index_size(), 0)
 
+    def test_index_size_does_not_load_embeddings(self):
+        with mock.patch.object(
+            ingest, "get_embeddings", side_effect=AssertionError("must not load embeddings")
+        ):
+            self.assertEqual(ingest.index_size(), 0)
+
 
 class CliTests(IngestTestCase):
     def run_cli(self, *args):

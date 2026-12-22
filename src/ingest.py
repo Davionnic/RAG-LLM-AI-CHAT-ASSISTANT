@@ -122,7 +122,10 @@ def index_size() -> int:
     if not config.CHROMA_DIR.exists():
         return 0
     try:
-        return get_vector_store()._collection.count()
+        import chromadb
+
+        client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
+        return client.get_collection(config.COLLECTION_NAME).count()
     except Exception:
         return 0
 
