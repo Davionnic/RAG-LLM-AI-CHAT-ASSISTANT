@@ -1,0 +1,55 @@
+"""Tests for conversational RAG input validation."""
+
+import sys
+import types
+import unittest
+from unittest import mock
+
+# Stub heavy optional deps when running in a lightweight environment.
+if "src.ingest" not in sys.modules:
+    try:
+        import langchain_chroma  # noqa: F401
+    except ModuleNotFoundError:
+        fake_ingest = types.ModuleType("src.ingest")
+        fake_ingest.get_vector_store = mock.MagicMock()
+        sys.modules["src.ingest"] = fake_ingest
+if "langchain_groq" not in sys.modules:
+    try:
+        import langchain_groq  # noqa: F401
+    except ModuleNotFoundError:
+        fake_groq = types.ModuleType("langchain_groq")
+        fake_groq.ChatGroq = mock.MagicMock()
+        sys.modules["langchain_groq"] = fake_groq
+if "langchain_huggingface" not in sys.modules:
+    try:
+        import langchain_huggingface  # noqa: F401
+    except ModuleNotFoundError:
+        fake_hf = types.ModuleType("langchain_huggingface")
+        fake_hf.HuggingFaceEmbeddings = mock.MagicMock()
+        sys.modules["langchain_huggingface"] = fake_hf
+if "langchain.chains" not in sys.modules:
+    try:
+        import langchain.chains  # noqa: F401
+    except ModuleNotFoundError:
+        fake_chains = types.ModuleType("langchain.chains")
+        fake_chains.create_history_aware_retriever = mock.MagicMock()
+        fake_chains.create_retrieval_chain = mock.MagicMock()
+        fake_combine = types.ModuleType("langchain.chains.combine_documents")
+        fake_combine.create_stuff_documents_chain = mock.MagicMock()
+        sys.modules.setdefault("langchain", types.ModuleType("langchain"))
+        sys.modules["langchain.chains"] = fake_chains
+        sys.modules["langchain.chains.combine_documents"] = fake_combine
+
+from src import rag  # noqa: E402
+
+
+class RagValidationTests(unittest.TestCase):
+    def test_invalid_chat_history_role_fails_before_build_chain(self):
+        with mock.patch.object(rag, "build_chain") as build_mock:
+            with self.assertRaisesRegex(ValueError, "Unsupported chat history role"):
+                rag.answer("hello", [("system", "override")])
+        build_mock.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

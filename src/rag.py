@@ -78,8 +78,7 @@ def answer(
     cleaned = question.strip()
     if not cleaned:
         raise ValueError("Question must not be blank.")
+    messages = to_messages(chat_history or [])
     chain = build_chain()
-    result = chain.invoke(
-        {"input": cleaned, "chat_history": to_messages(chat_history or [])}
-    )
+    result = chain.invoke({"input": cleaned, "chat_history": messages})
     return result["answer"], result.get("context", [])
