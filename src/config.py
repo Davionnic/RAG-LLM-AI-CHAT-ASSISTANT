@@ -9,10 +9,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 load_dotenv(PROJECT_ROOT / ".env")
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-CHAT_MODEL = os.getenv("CHAT_MODEL", "openai/gpt-oss-20b")
-EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-CHROMA_DIR = PROJECT_ROOT / os.getenv("CHROMA_DIR", "chroma_db")
-DATA_DIR = PROJECT_ROOT / os.getenv("DATA_DIR", "data")
+def _env_or_default(name: str, default: str) -> str:
+    return os.getenv(name, "").strip() or default
+
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+CHAT_MODEL = _env_or_default("CHAT_MODEL", "openai/gpt-oss-20b")
+EMBED_MODEL = _env_or_default("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+CHROMA_DIR = PROJECT_ROOT / _env_or_default("CHROMA_DIR", "chroma_db")
+DATA_DIR = PROJECT_ROOT / _env_or_default("DATA_DIR", "data")
 
 COLLECTION_NAME = "documents"

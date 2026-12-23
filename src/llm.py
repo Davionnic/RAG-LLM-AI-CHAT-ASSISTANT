@@ -13,11 +13,12 @@ _embeddings: HuggingFaceEmbeddings | None = None
 def get_chat_model() -> BaseChatModel:
     global _chat_model
     if _chat_model is None:
-        if not config.GROQ_API_KEY or not config.GROQ_API_KEY.strip():
+        api_key = (config.GROQ_API_KEY or "").strip()
+        if not api_key:
             raise ValueError("GROQ_API_KEY is not set. Add it to your .env file.")
         _chat_model = ChatGroq(
             model=config.CHAT_MODEL,
-            api_key=config.GROQ_API_KEY,
+            api_key=api_key,
             temperature=0,
             max_tokens=512,
         )
