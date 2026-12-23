@@ -1,4 +1,5 @@
 import ast
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,18 +7,22 @@ from types import SimpleNamespace
 APP_PATH = Path(__file__).resolve().parent.parent / "app.py"
 
 
-def _load_handle_chat_turn():
+def _load_func(name, namespace=None):
     source = APP_PATH.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(APP_PATH))
     func_node = next(
         node
         for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "handle_chat_turn"
+        if isinstance(node, ast.FunctionDef) and node.name == name
     )
     mod = ast.Module(body=[func_node], type_ignores=[])
-    namespace = {}
-    exec(compile(mod, str(APP_PATH), "exec"), namespace)
-    return namespace["handle_chat_turn"]
+    ns = dict(namespace or {})
+    exec(compile(mod, str(APP_PATH), "exec"), ns)
+    return ns[name]
+
+
+def _load_handle_chat_turn():
+    return _load_func("handle_chat_turn")
 
 
 class ChatTurnTests(unittest.TestCase):
@@ -63,6 +68,31 @@ class ChatTurnTests(unittest.TestCase):
 
         self.assertIsNone(handle_chat_turn([], "   \n\t ", never_call))
         self.assertFalse(called)
+
+    def test_save_and_ingest_validates_all_names_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data"
+            ingested = []
+            save_and_ingest = _load_func(
+                "save_and_ingest",
+                {
+                    "Path": Path,
+                    "config": SimpleNamespace(DATA_DIR=data_dir),
+                    "ingest_paths": lambda paths: ingested.extend(paths) or len(paths),
+                },
+            )
+            good = SimpleNamespace(name="ok.txt", getbuffer=lambda: b"hello")
+            bad_blank = SimpleNamespace(name="   ", getbuffer=lambda: b"bad")
+            bad_dot = SimpleNamespace(name="..", getbuffer=lambda: b"bad")
+
+            with self.assertRaises(ValueError):
+                save_and_ingest([good, bad_dot])
+            self.assertFalse(data_dir.exists())
+
+            with self.assertRaises(ValueError):
+                save_and_ingest([bad_blank])
+            self.assertFalse(data_dir.exists())
+            self.assertEqual(ingested, [])
 
 
 if __name__ == "__main__":

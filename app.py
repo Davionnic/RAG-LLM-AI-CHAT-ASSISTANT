@@ -19,14 +19,17 @@ if "messages" not in st.session_state:
 
 
 def save_and_ingest(uploaded_files) -> int:
-    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    paths: list[Path] = []
+    validated: list[tuple[str, object]] = []
     for uf in uploaded_files:
         # Keep only the file name so an upload name containing a path
         # (for example from a directory upload) cannot write outside DATA_DIR.
         safe_name = Path(uf.name.replace("\\", "/")).name
-        if safe_name in {"", ".", ".."}:
+        if not safe_name.strip() or safe_name in {".", ".."}:
             raise ValueError(f"Invalid upload filename: {uf.name!r}")
+        validated.append((safe_name, uf))
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    paths: list[Path] = []
+    for safe_name, uf in validated:
         dest = config.DATA_DIR / safe_name
         dest.write_bytes(uf.getbuffer())
         paths.append(dest)
