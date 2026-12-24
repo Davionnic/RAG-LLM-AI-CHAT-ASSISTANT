@@ -23,8 +23,8 @@ def save_and_ingest(uploaded_files) -> int:
     for uf in uploaded_files:
         # Keep only the file name so an upload name containing a path
         # (for example from a directory upload) cannot write outside DATA_DIR.
-        safe_name = Path(uf.name.replace("\\", "/")).name
-        if not safe_name.strip() or safe_name in {".", ".."}:
+        safe_name = Path((uf.name or "").replace("\\", "/")).name.strip()
+        if not safe_name or safe_name in {".", ".."}:
             raise ValueError(f"Invalid upload filename: {uf.name!r}")
         validated.append((safe_name, uf))
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -92,7 +92,7 @@ for msg in st.session_state.messages:
 
 def handle_chat_turn(messages: list[dict], question: str, answer_fn):
     """Run one chat turn without leaving an orphaned user message on failure."""
-    cleaned = question.strip()
+    cleaned = (question or "").strip()
     if not cleaned:
         return None
     history = [(m["role"], m["content"]) for m in messages]
@@ -102,17 +102,20 @@ def handle_chat_turn(messages: list[dict], question: str, answer_fn):
         return False, f"Something went wrong: {exc}", []
     sources = []
     seen = set()
-    for doc in source_docs:
-        key = (doc.metadata.get("source", "unknown"), doc.page_content[:80])
+    for doc in source_docs or []:
+        meta = getattr(doc, "metadata", None) or {}
+        raw_source = meta.get("source")
+        source = raw_source.strip() if isinstance(raw_source, str) and raw_source.strip() else "unknown"
+        content = getattr(doc, "page_content", None)
+        content_text = content if isinstance(content, str) else ""
+        key = (source, content_text[:80])
         if key in seen:
             continue
         seen.add(key)
-        snippet = doc.page_content[:400]
-        if len(doc.page_content) > 400:
+        snippet = content_text[:400]
+        if len(content_text) > 400:
             snippet += "..."
-        sources.append(
-            {"source": doc.metadata.get("source", "unknown"), "snippet": snippet}
-        )
+        sources.append({"source": source, "snippet": snippet})
     messages.append({"role": "user", "content": cleaned})
     messages.append({"role": "assistant", "content": reply, "sources": sources})
     return True, reply, sources

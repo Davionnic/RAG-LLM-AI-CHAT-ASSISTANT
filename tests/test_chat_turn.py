@@ -83,6 +83,7 @@ class ChatTurnTests(unittest.TestCase):
             )
             good = SimpleNamespace(name="ok.txt", getbuffer=lambda: b"hello")
             bad_blank = SimpleNamespace(name="   ", getbuffer=lambda: b"bad")
+            bad_none = SimpleNamespace(name=None, getbuffer=lambda: b"bad")
             bad_dot = SimpleNamespace(name="..", getbuffer=lambda: b"bad")
 
             with self.assertRaises(ValueError):
@@ -91,8 +92,33 @@ class ChatTurnTests(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 save_and_ingest([bad_blank])
+            with self.assertRaises(ValueError):
+                save_and_ingest([bad_none])
             self.assertFalse(data_dir.exists())
             self.assertEqual(ingested, [])
+
+            padded = SimpleNamespace(name="  notes.txt  ", getbuffer=lambda: b"hi")
+            self.assertEqual(save_and_ingest([padded]), 1)
+            self.assertEqual(ingested[0].name, "notes.txt")
+
+    def test_handle_chat_turn_handles_missing_metadata_and_none_content(self):
+        handle_chat_turn = _load_handle_chat_turn()
+        messages = []
+        docs = [
+            SimpleNamespace(page_content=None, metadata=None),
+            SimpleNamespace(page_content="ok snippet", metadata={"source": "  "}),
+        ]
+        ok, reply, sources = handle_chat_turn(messages, "q", lambda q, h: ("ans", docs))
+        self.assertTrue(ok)
+        self.assertEqual(reply, "ans")
+        self.assertEqual(
+            sources,
+            [
+                {"source": "unknown", "snippet": ""},
+                {"source": "unknown", "snippet": "ok snippet"},
+            ],
+        )
+        self.assertIsNone(handle_chat_turn(messages, None, lambda q, h: ("x", [])))
 
 
 if __name__ == "__main__":
