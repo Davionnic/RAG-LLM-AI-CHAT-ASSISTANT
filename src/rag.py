@@ -62,6 +62,8 @@ def to_messages(history: list[tuple[str, str]]) -> list[BaseMessage]:
     """Convert [(role, content), ...] pairs into LangChain messages."""
     messages: list[BaseMessage] = []
     for role, content in history:
+        if not isinstance(content, str):
+            raise ValueError(f"Chat history content must be a string, got {type(content).__name__}")
         if role == "user":
             messages.append(HumanMessage(content=content))
         elif role == "assistant":
@@ -75,10 +77,10 @@ def answer(
     question: str, chat_history: list[tuple[str, str]] | None = None
 ) -> tuple[str, list[Document]]:
     """Answer a question. Returns (answer_text, source_documents)."""
-    cleaned = question.strip()
+    cleaned = (question or "").strip()
     if not cleaned:
         raise ValueError("Question must not be blank.")
     messages = to_messages(chat_history or [])
     chain = build_chain()
     result = chain.invoke({"input": cleaned, "chat_history": messages})
-    return result["answer"], result.get("context", [])
+    return result.get("answer", ""), result.get("context", [])

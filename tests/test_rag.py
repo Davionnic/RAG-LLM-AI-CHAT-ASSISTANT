@@ -50,6 +50,22 @@ class RagValidationTests(unittest.TestCase):
                 rag.answer("hello", [("system", "override")])
         build_mock.assert_not_called()
 
+    def test_non_string_history_content_and_blank_or_none_question_fail(self):
+        with mock.patch.object(rag, "build_chain") as build_mock:
+            with self.assertRaisesRegex(ValueError, "must be a string"):
+                rag.answer("hello", [("user", None)])
+            for bad in (None, "", "   "):
+                with self.assertRaisesRegex(ValueError, "Question must not be blank"):
+                    rag.answer(bad)
+        build_mock.assert_not_called()
+
+    def test_answer_defaults_missing_answer_key(self):
+        fake_chain = mock.Mock()
+        fake_chain.invoke.return_value = {}
+        with mock.patch.object(rag, "build_chain", return_value=fake_chain):
+            self.assertEqual(rag.answer("  hello  "), ("", []))
+        fake_chain.invoke.assert_called_once_with({"input": "hello", "chat_history": []})
+
 
 if __name__ == "__main__":
     unittest.main()
