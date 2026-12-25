@@ -12,6 +12,7 @@ if "src.ingest" not in sys.modules:
     except ModuleNotFoundError:
         fake_ingest = types.ModuleType("src.ingest")
         fake_ingest.get_vector_store = mock.MagicMock()
+        fake_ingest.index_size = mock.MagicMock(return_value=1)
         sys.modules["src.ingest"] = fake_ingest
 if "langchain_groq" not in sys.modules:
     try:
@@ -62,9 +63,22 @@ class RagValidationTests(unittest.TestCase):
     def test_answer_defaults_missing_answer_key(self):
         fake_chain = mock.Mock()
         fake_chain.invoke.return_value = {}
-        with mock.patch.object(rag, "build_chain", return_value=fake_chain):
+        with (
+            mock.patch.object(rag, "index_size", return_value=2),
+            mock.patch.object(rag, "build_chain", return_value=fake_chain),
+        ):
             self.assertEqual(rag.answer("  hello  "), ("", []))
         fake_chain.invoke.assert_called_once_with({"input": "hello", "chat_history": []})
+
+    def test_answer_short_circuits_when_index_is_empty(self):
+        with (
+            mock.patch.object(rag, "index_size", return_value=0),
+            mock.patch.object(rag, "build_chain") as build_mock,
+        ):
+            reply, sources = rag.answer("hello")
+        self.assertEqual(reply, rag.NO_DOCUMENTS_MESSAGE)
+        self.assertEqual(sources, [])
+        build_mock.assert_not_called()
 
 
 if __name__ == "__main__":

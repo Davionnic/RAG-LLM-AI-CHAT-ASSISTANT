@@ -6,8 +6,12 @@ from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
-from src.ingest import get_vector_store
+from src.ingest import get_vector_store, index_size
 from src.llm import get_chat_model
+
+NO_DOCUMENTS_MESSAGE = (
+    "No documents are indexed yet. Upload documents in the sidebar or run python -m src.ingest first."
+)
 
 REPHRASE_PROMPT = ChatPromptTemplate.from_messages(
     [
@@ -81,6 +85,8 @@ def answer(
     if not cleaned:
         raise ValueError("Question must not be blank.")
     messages = to_messages(chat_history or [])
+    if index_size() == 0:
+        return NO_DOCUMENTS_MESSAGE, []
     chain = build_chain()
     result = chain.invoke({"input": cleaned, "chat_history": messages})
     return result.get("answer", ""), result.get("context", [])
