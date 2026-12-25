@@ -1,4 +1,5 @@
 import ast
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,17 +78,27 @@ class ChatTurnTests(unittest.TestCase):
                 "save_and_ingest",
                 {
                     "Path": Path,
+                    "shutil": shutil,
+                    "tempfile": tempfile,
+                    "SUPPORTED_EXTENSIONS": {".pdf", ".txt", ".md", ".docx"},
                     "config": SimpleNamespace(DATA_DIR=data_dir),
-                    "ingest_paths": lambda paths: ingested.extend(paths) or len(paths),
+                    "ingest_paths": lambda paths: ingested.extend(p.name for p in paths) or len(paths),
                 },
             )
             good = SimpleNamespace(name="ok.txt", getbuffer=lambda: b"hello")
             bad_blank = SimpleNamespace(name="   ", getbuffer=lambda: b"bad")
             bad_none = SimpleNamespace(name=None, getbuffer=lambda: b"bad")
             bad_dot = SimpleNamespace(name="..", getbuffer=lambda: b"bad")
+            bad_ext = SimpleNamespace(name="sheet.csv", getbuffer=lambda: b"a,b")
+            dup_a = SimpleNamespace(name="a/notes.txt", getbuffer=lambda: b"one")
+            dup_b = SimpleNamespace(name="b/notes.txt", getbuffer=lambda: b"two")
 
             with self.assertRaises(ValueError):
                 save_and_ingest([good, bad_dot])
+            with self.assertRaises(ValueError):
+                save_and_ingest([good, bad_ext])
+            with self.assertRaises(ValueError):
+                save_and_ingest([dup_a, dup_b])
             self.assertFalse(data_dir.exists())
 
             with self.assertRaises(ValueError):
@@ -99,7 +110,26 @@ class ChatTurnTests(unittest.TestCase):
 
             padded = SimpleNamespace(name="  notes.txt  ", getbuffer=lambda: b"hi")
             self.assertEqual(save_and_ingest([padded]), 1)
-            self.assertEqual(ingested[0].name, "notes.txt")
+            self.assertEqual(ingested[0], "notes.txt")
+            self.assertEqual((data_dir / "notes.txt").read_bytes(), b"hi")
+
+            def fail_ingest(_paths):
+                raise RuntimeError("corrupt file")
+
+            failing = _load_func(
+                "save_and_ingest",
+                {
+                    "Path": Path,
+                    "shutil": shutil,
+                    "tempfile": tempfile,
+                    "SUPPORTED_EXTENSIONS": {".pdf", ".txt", ".md", ".docx"},
+                    "config": SimpleNamespace(DATA_DIR=data_dir),
+                    "ingest_paths": fail_ingest,
+                },
+            )
+            with self.assertRaisesRegex(RuntimeError, "corrupt file"):
+                failing([SimpleNamespace(name="notes.txt", getbuffer=lambda: b"broken")])
+            self.assertEqual((data_dir / "notes.txt").read_bytes(), b"hi")
 
     def test_handle_chat_turn_handles_missing_metadata_and_none_content(self):
         handle_chat_turn = _load_handle_chat_turn()
