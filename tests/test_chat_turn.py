@@ -150,6 +150,21 @@ class ChatTurnTests(unittest.TestCase):
         )
         self.assertIsNone(handle_chat_turn(messages, None, lambda q, h: ("x", [])))
 
+    def test_source_dedup_keeps_distinct_chunks_with_shared_prefix(self):
+        handle_chat_turn = _load_handle_chat_turn()
+        prefix = "Company Policy Header — Confidential Internal Document. " * 2
+        docs = [
+            SimpleNamespace(page_content=prefix + "Section A details.", metadata={"source": "policy.pdf"}),
+            SimpleNamespace(page_content=prefix + "Section B details.", metadata={"source": "policy.pdf"}),
+            SimpleNamespace(page_content=prefix + "Section A details.", metadata={"source": "policy.pdf"}),
+        ]
+        messages = []
+        ok, _, sources = handle_chat_turn(messages, "q", lambda q, h: ("ans", docs))
+        self.assertTrue(ok)
+        self.assertEqual(len(sources), 2)
+        self.assertIn("Section A", sources[0]["snippet"])
+        self.assertIn("Section B", sources[1]["snippet"])
+
 
 if __name__ == "__main__":
     unittest.main()

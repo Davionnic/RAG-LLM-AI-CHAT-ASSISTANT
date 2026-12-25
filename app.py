@@ -121,7 +121,7 @@ def handle_chat_turn(messages: list[dict], question: str, answer_fn):
         source = raw_source.strip() if isinstance(raw_source, str) and raw_source.strip() else "unknown"
         content = getattr(doc, "page_content", None)
         content_text = content if isinstance(content, str) else ""
-        key = (source, content_text[:80])
+        key = (source, content_text)
         if key in seen:
             continue
         seen.add(key)
