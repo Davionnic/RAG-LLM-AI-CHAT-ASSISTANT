@@ -80,6 +80,16 @@ class RagValidationTests(unittest.TestCase):
         self.assertEqual(sources, [])
         build_mock.assert_not_called()
 
+    def test_answer_coerces_none_or_malformed_chain_result(self):
+        fake_chain = mock.Mock()
+        with (
+            mock.patch.object(rag, "index_size", return_value=1),
+            mock.patch.object(rag, "build_chain", return_value=fake_chain),
+        ):
+            for bad_result in (None, "oops", {"answer": None, "context": None}, {"answer": 42, "context": "x"}):
+                fake_chain.invoke.return_value = bad_result
+                self.assertEqual(rag.answer("hello"), ("", []))
+
 
 if __name__ == "__main__":
     unittest.main()

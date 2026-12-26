@@ -89,4 +89,11 @@ def answer(
         return NO_DOCUMENTS_MESSAGE, []
     chain = build_chain()
     result = chain.invoke({"input": cleaned, "chat_history": messages})
-    return result.get("answer", ""), result.get("context", [])
+    if not isinstance(result, dict):
+        return "", []
+    raw_answer = result.get("answer", "")
+    raw_context = result.get("context", [])
+    return (
+        raw_answer if isinstance(raw_answer, str) else "",
+        raw_context if isinstance(raw_context, list) else [],
+    )
