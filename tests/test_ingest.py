@@ -145,6 +145,22 @@ class CliTests(IngestTestCase):
         with mock.patch("builtins.print"):
             self.assertEqual(self.run_cli(good), 0)
 
+    def test_duplicate_basename_across_directories_is_rejected(self):
+        d1 = self.tmp / "dir1"
+        d2 = self.tmp / "dir2"
+        d1.mkdir()
+        d2.mkdir()
+        f1 = d1 / "notes.txt"
+        f2 = d2 / "notes.txt"
+        f1.write_text("First document.", encoding="utf-8")
+        f2.write_text("Second document.", encoding="utf-8")
+        with mock.patch("builtins.print") as printed:
+            code = self.run_cli(f1, f2)
+        self.assertEqual(code, 1)
+        messages = " ".join(str(c.args[0]) for c in printed.call_args_list)
+        self.assertIn("duplicate filename", messages.lower())
+        self.assertEqual(self.stored(), [("First document.", "notes.txt")])
+
 
 if __name__ == "__main__":
     unittest.main()

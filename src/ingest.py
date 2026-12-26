@@ -140,6 +140,7 @@ def main() -> int:
     failed = False
     if args:
         count = 0
+        seen_names: dict[str, str] = {}
         for arg in args:
             path = Path(arg)
             if not path.exists():
@@ -150,6 +151,15 @@ def main() -> int:
                 print(f"Not a file: {arg}")
                 failed = True
                 continue
+            name_key = path.name.lower()
+            if name_key in seen_names:
+                print(
+                    f"Skipping duplicate filename {path.name!r} ({arg}); "
+                    f"conflicts with {seen_names[name_key]}"
+                )
+                failed = True
+                continue
+            seen_names[name_key] = arg
             # Ingest one file at a time so one unreadable file (for example a
             # corrupt PDF) does not stop the others or end in a traceback.
             try:
