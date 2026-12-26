@@ -165,6 +165,10 @@ class ChatTurnTests(unittest.TestCase):
         self.assertIn("Section A", sources[0]["snippet"])
         self.assertIn("Section B", sources[1]["snippet"])
 
+    def test_app_guards_none_outcome_before_subscripting(self):
+        src = APP_PATH.read_text(encoding="utf-8")
+        self.assertIn("if outcome is None:\n        st.stop()", src)
+
 
 if __name__ == "__main__":
     unittest.main()

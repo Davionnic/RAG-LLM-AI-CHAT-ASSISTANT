@@ -140,6 +140,8 @@ if question := st.chat_input("Ask a question about your documents..."):
         st.stop()
     with st.spinner("Thinking..."):
         outcome = handle_chat_turn(st.session_state.messages, cleaned, answer)
+    if outcome is None:
+        st.stop()
     failed = not outcome[0]
     reply, sources = outcome[1], outcome[2]
 
