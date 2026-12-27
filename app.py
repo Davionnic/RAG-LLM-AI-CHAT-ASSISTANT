@@ -117,8 +117,10 @@ def handle_chat_turn(messages: list[dict], question: str, answer_fn):
         return False, "Something went wrong: model returned an invalid response.", []
     sources = []
     seen = set()
-    for doc in source_docs or []:
-        meta = getattr(doc, "metadata", None) or {}
+    docs = source_docs if isinstance(source_docs, (list, tuple)) else []
+    for doc in docs:
+        raw_meta = getattr(doc, "metadata", None)
+        meta = raw_meta if isinstance(raw_meta, dict) else {}
         raw_source = meta.get("source")
         source = raw_source.strip() if isinstance(raw_source, str) and raw_source.strip() else "unknown"
         content = getattr(doc, "page_content", None)

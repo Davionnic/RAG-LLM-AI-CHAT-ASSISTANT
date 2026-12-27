@@ -181,6 +181,23 @@ class ChatTurnTests(unittest.TestCase):
             self.assertEqual(sources, [])
             self.assertEqual(messages, [])
 
+    def test_handle_chat_turn_handles_malformed_source_docs_and_metadata(self):
+        handle_chat_turn = _load_handle_chat_turn()
+        for bad_docs in ("not-a-list", 42, None):
+            messages = []
+            ok, reply, sources = handle_chat_turn(
+                messages, "q", lambda q, h, d=bad_docs: ("ans", d)
+            )
+            self.assertTrue(ok)
+            self.assertEqual(reply, "ans")
+            self.assertEqual(sources, [])
+
+        messages = []
+        weird_docs = [SimpleNamespace(page_content="snippet", metadata=["bad"])]
+        ok, _, sources = handle_chat_turn(messages, "q", lambda q, h: ("ans", weird_docs))
+        self.assertTrue(ok)
+        self.assertEqual(sources, [{"source": "unknown", "snippet": "snippet"}])
+
 
 if __name__ == "__main__":
     unittest.main()
