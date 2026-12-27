@@ -113,6 +113,8 @@ def handle_chat_turn(messages: list[dict], question: str, answer_fn):
         reply, source_docs = answer_fn(cleaned, history)
     except Exception as exc:
         return False, f"Something went wrong: {exc}", []
+    if not isinstance(reply, str):
+        return False, "Something went wrong: model returned an invalid response.", []
     sources = []
     seen = set()
     for doc in source_docs or []:
