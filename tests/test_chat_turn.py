@@ -105,6 +105,10 @@ class ChatTurnTests(unittest.TestCase):
                 save_and_ingest([bad_blank])
             with self.assertRaises(ValueError):
                 save_and_ingest([bad_none])
+            for weird in (123, "notes.txt/.", "dir/notes.txt/"):
+                with self.assertRaises(ValueError):
+                    save_and_ingest([SimpleNamespace(name=weird, getbuffer=lambda: b"bad")])
+            self.assertEqual(save_and_ingest([]), 0)
             self.assertFalse(data_dir.exists())
             self.assertEqual(ingested, [])
 

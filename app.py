@@ -26,9 +26,15 @@ def save_and_ingest(uploaded_files) -> int:
     for uf in uploaded_files:
         # Keep only the file name so an upload name containing a path
         # (for example from a directory upload) cannot write outside DATA_DIR.
-        safe_name = Path((uf.name or "").replace("\\", "/")).name.strip()
+        raw_name = uf.name
+        if raw_name is not None and not isinstance(raw_name, str):
+            raise ValueError(f"Invalid upload filename: {raw_name!r}")
+        normalized = (raw_name or "").replace("\\", "/")
+        if normalized.endswith(("/", "/.")):
+            raise ValueError(f"Invalid upload filename: {raw_name!r}")
+        safe_name = Path(normalized).name.strip()
         if not safe_name or safe_name in {".", ".."}:
-            raise ValueError(f"Invalid upload filename: {uf.name!r}")
+            raise ValueError(f"Invalid upload filename: {raw_name!r}")
         if Path(safe_name).suffix.lower() not in SUPPORTED_EXTENSIONS:
             raise ValueError(f"Unsupported file type: {safe_name!r}")
         lower_name = safe_name.lower()
@@ -36,6 +42,8 @@ def save_and_ingest(uploaded_files) -> int:
             raise ValueError(f"Duplicate upload filename: {safe_name!r}")
         seen_names.add(lower_name)
         validated.append((safe_name, uf))
+    if not validated:
+        return 0
     with tempfile.TemporaryDirectory() as staging_dir:
         staged_paths: list[Path] = []
         for safe_name, uf in validated:
