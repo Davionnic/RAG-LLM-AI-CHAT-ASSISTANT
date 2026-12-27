@@ -55,9 +55,12 @@ class RagValidationTests(unittest.TestCase):
         with mock.patch.object(rag, "build_chain") as build_mock:
             with self.assertRaisesRegex(ValueError, "must be a string"):
                 rag.answer("hello", [("user", None)])
-            for bad in (None, "", "   "):
+            for bad in (None, "", "   ", 123, ["hi"]):
                 with self.assertRaisesRegex(ValueError, "Question must not be blank"):
                     rag.answer(bad)
+            for bad_entry in ("ab", ("user",), ("user", "a", "b"), None):
+                with self.assertRaisesRegex(ValueError, r"\(role, content\) pairs"):
+                    rag.answer("hello", [bad_entry])
         build_mock.assert_not_called()
 
     def test_answer_defaults_missing_answer_key(self):
