@@ -195,7 +195,7 @@ class ChatTurnTests(unittest.TestCase):
     def test_non_string_reply_does_not_poison_history(self):
         handle_chat_turn = _load_handle_chat_turn()
         messages = []
-        for bad_reply in (None, 123, ["hi"]):
+        for bad_reply in (None, 123, ["hi"], "", "   "):
             ok, msg, sources = handle_chat_turn(
                 messages, "hello", lambda q, h, r=bad_reply: (r, [])
             )
