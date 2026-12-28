@@ -115,7 +115,7 @@ for msg in st.session_state.messages:
 
 def handle_chat_turn(messages: list[dict], question: str, answer_fn):
     """Run one chat turn without leaving an orphaned user message on failure."""
-    cleaned = (question or "").strip()
+    cleaned = question.strip() if isinstance(question, str) else ""
     if not cleaned:
         return None
     history = [(m["role"], m["content"]) for m in messages]

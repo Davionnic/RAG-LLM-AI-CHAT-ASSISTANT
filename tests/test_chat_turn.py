@@ -170,6 +170,8 @@ class ChatTurnTests(unittest.TestCase):
             ],
         )
         self.assertIsNone(handle_chat_turn(messages, None, lambda q, h: ("x", [])))
+        self.assertIsNone(handle_chat_turn(messages, 123, lambda q, h: ("x", [])))
+        self.assertIsNone(handle_chat_turn(messages, ["hi"], lambda q, h: ("x", [])))
 
     def test_source_dedup_keeps_distinct_chunks_with_shared_prefix(self):
         handle_chat_turn = _load_handle_chat_turn()
