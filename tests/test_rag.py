@@ -61,6 +61,9 @@ class RagValidationTests(unittest.TestCase):
             for bad_entry in ("ab", ("user",), ("user", "a", "b"), None):
                 with self.assertRaisesRegex(ValueError, r"\(role, content\) pairs"):
                     rag.answer("hello", [bad_entry])
+            for bad_history in (0, False, {}, "hi"):
+                with self.assertRaisesRegex(ValueError, "list or tuple"):
+                    rag.answer("hello", bad_history)
         build_mock.assert_not_called()
 
     def test_answer_defaults_missing_answer_key(self):

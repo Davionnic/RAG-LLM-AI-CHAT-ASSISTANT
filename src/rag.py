@@ -64,6 +64,10 @@ def build_chain():
 
 def to_messages(history: list[tuple[str, str]]) -> list[BaseMessage]:
     """Convert [(role, content), ...] pairs into LangChain messages."""
+    if not isinstance(history, (list, tuple)):
+        raise ValueError(
+            f"Chat history must be a list or tuple of (role, content) pairs, got {type(history).__name__}"
+        )
     messages: list[BaseMessage] = []
     for entry in history:
         if not isinstance(entry, (tuple, list)) or len(entry) != 2:
@@ -89,7 +93,7 @@ def answer(
     cleaned = question.strip() if isinstance(question, str) else ""
     if not cleaned:
         raise ValueError("Question must not be blank.")
-    messages = to_messages(chat_history or [])
+    messages = to_messages([] if chat_history is None else chat_history)
     if index_size() == 0:
         return NO_DOCUMENTS_MESSAGE, []
     chain = build_chain()
