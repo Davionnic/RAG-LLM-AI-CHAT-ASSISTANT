@@ -112,6 +112,23 @@ class ChatTurnTests(unittest.TestCase):
             self.assertFalse(data_dir.exists())
             self.assertEqual(ingested, [])
 
+            zero_ingest = _load_func(
+                "save_and_ingest",
+                {
+                    "Path": Path,
+                    "shutil": shutil,
+                    "tempfile": tempfile,
+                    "SUPPORTED_EXTENSIONS": {".pdf", ".txt", ".md", ".docx"},
+                    "config": SimpleNamespace(DATA_DIR=data_dir),
+                    "ingest_paths": lambda _paths: 0,
+                },
+            )
+            self.assertEqual(
+                zero_ingest([SimpleNamespace(name="empty.txt", getbuffer=lambda: b"   ")]),
+                0,
+            )
+            self.assertFalse(data_dir.exists())
+
             padded = SimpleNamespace(name="  notes.txt  ", getbuffer=lambda: b"hi")
             self.assertEqual(save_and_ingest([padded]), 1)
             self.assertEqual(ingested[0], "notes.txt")

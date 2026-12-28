@@ -51,6 +51,8 @@ def save_and_ingest(uploaded_files) -> int:
             staged.write_bytes(uf.getbuffer())
             staged_paths.append(staged)
         added = ingest_paths(staged_paths)
+        if added == 0:
+            return 0
         config.DATA_DIR.mkdir(parents=True, exist_ok=True)
         for staged in staged_paths:
             shutil.copy2(staged, config.DATA_DIR / staged.name)
