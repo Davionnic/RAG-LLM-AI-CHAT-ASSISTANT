@@ -95,6 +95,9 @@ class RagValidationTests(unittest.TestCase):
             for bad_result in (None, "oops", {"answer": None, "context": None}, {"answer": 42, "context": "x"}):
                 fake_chain.invoke.return_value = bad_result
                 self.assertEqual(rag.answer("hello"), ("", []))
+            doc1, doc2 = mock.Mock(), mock.Mock()
+            fake_chain.invoke.return_value = {"answer": "ok", "context": (doc1, doc2)}
+            self.assertEqual(rag.answer("hello"), ("ok", [doc1, doc2]))
 
 
 if __name__ == "__main__":

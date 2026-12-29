@@ -104,5 +104,5 @@ def answer(
     raw_context = result.get("context", [])
     return (
         raw_answer if isinstance(raw_answer, str) else "",
-        raw_context if isinstance(raw_context, list) else [],
+        list(raw_context) if isinstance(raw_context, (list, tuple)) else [],
     )
