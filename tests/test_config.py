@@ -28,6 +28,17 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(reloaded.CHROMA_DIR, reloaded.PROJECT_ROOT / "chroma_db")
         self.assertEqual(reloaded.DATA_DIR, reloaded.PROJECT_ROOT / "data")
 
+    def test_chroma_and_data_dirs_expand_tilde(self):
+        from pathlib import Path
+
+        env = {"CHROMA_DIR": "~/rag_chroma_test", "DATA_DIR": "~/rag_data_test"}
+        with mock.patch("dotenv.load_dotenv"), mock.patch.dict(os.environ, env, clear=False):
+            reloaded = importlib.reload(config)
+        self.assertEqual(reloaded.CHROMA_DIR, Path("~/rag_chroma_test").expanduser())
+        self.assertEqual(reloaded.DATA_DIR, Path("~/rag_data_test").expanduser())
+        self.assertNotIn("~", reloaded.CHROMA_DIR.parts)
+        self.assertNotIn("~", reloaded.DATA_DIR.parts)
+
 
 if __name__ == "__main__":
     unittest.main()

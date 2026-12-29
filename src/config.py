@@ -16,7 +16,7 @@ def _env_or_default(name: str, default: str) -> str:
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 CHAT_MODEL = _env_or_default("CHAT_MODEL", "openai/gpt-oss-20b")
 EMBED_MODEL = _env_or_default("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-CHROMA_DIR = PROJECT_ROOT / _env_or_default("CHROMA_DIR", "chroma_db")
-DATA_DIR = PROJECT_ROOT / _env_or_default("DATA_DIR", "data")
+CHROMA_DIR = PROJECT_ROOT / Path(_env_or_default("CHROMA_DIR", "chroma_db")).expanduser()
+DATA_DIR = PROJECT_ROOT / Path(_env_or_default("DATA_DIR", "data")).expanduser()
 
 COLLECTION_NAME = "documents"
