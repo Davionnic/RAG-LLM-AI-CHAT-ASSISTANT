@@ -21,6 +21,8 @@ if "messages" not in st.session_state:
 
 
 def save_and_ingest(uploaded_files) -> int:
+    if not uploaded_files:
+        return 0
     validated: list[tuple[str, object]] = []
     seen_names: set[str] = set()
     for uf in uploaded_files:
@@ -30,7 +32,7 @@ def save_and_ingest(uploaded_files) -> int:
         if raw_name is not None and not isinstance(raw_name, str):
             raise ValueError(f"Invalid upload filename: {raw_name!r}")
         normalized = (raw_name or "").replace("\\", "/")
-        if normalized.endswith(("/", "/.")):
+        if "\x00" in normalized or normalized.endswith(("/", "/.")):
             raise ValueError(f"Invalid upload filename: {raw_name!r}")
         safe_name = Path(normalized).name.strip()
         if not safe_name or safe_name in {".", ".."}:
