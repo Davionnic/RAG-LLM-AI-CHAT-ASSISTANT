@@ -128,6 +128,14 @@ class ReingestTests(IngestTestCase):
             ingest.ingest_paths([f1, f2])
         self.assertEqual(ingest.index_size(), 0)
 
+    def test_empty_file_on_empty_index_does_not_load_embeddings(self):
+        empty = self.write("empty.txt", "   \n")
+        with mock.patch.object(
+            ingest, "get_embeddings", side_effect=AssertionError("must not load embeddings")
+        ):
+            self.assertEqual(ingest.ingest_paths([empty]), 0)
+        self.assertFalse((self.tmp / "chroma_db").exists())
+
 
 class CliTests(IngestTestCase):
     def run_cli(self, *args):

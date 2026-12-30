@@ -93,11 +93,14 @@ def ingest_paths(paths: list[Path]) -> int:
     for chunk in chunks:
         unique.setdefault(chunk_id(chunk), chunk)
 
-    store = get_vector_store()
     sources = sorted({doc.metadata["source"] for doc in docs})
     if not unique:
+        if index_size() == 0:
+            return 0
+        store = get_vector_store()
         store.delete(where={"source": {"$in": sources}})
         return 0
+    store = get_vector_store()
     existing_ids = set(store.get(where={"source": {"$in": sources}}, include=[])["ids"])
     store.add_documents(list(unique.values()), ids=list(unique))
     stale_ids = sorted(existing_ids - set(unique))
