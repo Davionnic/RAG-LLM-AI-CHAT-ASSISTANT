@@ -75,6 +75,14 @@ def ingest_paths(paths: list[Path]) -> int:
     ingest again (or uploading an edited version of a file) does not leave
     duplicate or outdated chunks in the index.
     """
+    seen_names: dict[str, Path] = {}
+    for p in paths:
+        resolved = p.resolve()
+        key = p.name.lower()
+        existing = seen_names.get(key)
+        if existing is not None and existing != resolved:
+            raise ValueError(f"Duplicate filename across directories: {p.name!r}")
+        seen_names[key] = resolved
     docs = load_documents(paths)
     if not docs:
         return 0

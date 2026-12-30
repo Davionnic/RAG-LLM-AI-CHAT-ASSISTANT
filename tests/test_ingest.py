@@ -115,6 +115,19 @@ class ReingestTests(IngestTestCase):
         ):
             self.assertEqual(ingest.index_size(), 0)
 
+    def test_ingest_paths_rejects_duplicate_basenames_across_directories(self):
+        d1 = self.tmp / "dir1"
+        d2 = self.tmp / "dir2"
+        d1.mkdir()
+        d2.mkdir()
+        f1 = d1 / "notes.txt"
+        f2 = d2 / "notes.txt"
+        f1.write_text("First document.", encoding="utf-8")
+        f2.write_text("Second document.", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Duplicate filename"):
+            ingest.ingest_paths([f1, f2])
+        self.assertEqual(ingest.index_size(), 0)
+
 
 class CliTests(IngestTestCase):
     def run_cli(self, *args):
