@@ -54,6 +54,11 @@ def save_and_ingest(uploaded_files) -> int:
             staged_paths.append(staged)
         added = ingest_paths(staged_paths)
         if added == 0:
+            if config.DATA_DIR.exists():
+                for staged in staged_paths:
+                    stale = config.DATA_DIR / staged.name
+                    if stale.exists():
+                        stale.unlink()
             return 0
         config.DATA_DIR.mkdir(parents=True, exist_ok=True)
         for staged in staged_paths:
