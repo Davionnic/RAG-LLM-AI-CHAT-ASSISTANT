@@ -5,13 +5,17 @@ from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.runnables import RunnableLambda
 
-from src.ingest import get_vector_store, index_size
+from src.ingest import get_vector_store, index_size, list_indexed_sources
 from src.llm import get_chat_model
 
 NO_DOCUMENTS_MESSAGE = (
     "No documents are indexed yet. Upload documents in the sidebar or run python -m src.ingest first."
 )
+
+NO_SELECTED_DOCUMENTS_MESSAGE = "No selected documents are indexed. Choose an indexed source or switch to all documents."
+
 
 REPHRASE_PROMPT = ChatPromptTemplate.from_messages(
     [
@@ -53,10 +57,20 @@ def build_chain():
     global _chain
     if _chain is None:
         llm = get_chat_model()
-        retriever = get_vector_store().as_retriever(search_kwargs={"k": 4})
-        history_aware_retriever = create_history_aware_retriever(
-            llm, retriever, REPHRASE_PROMPT
-        )
+        store = get_vector_store()
+
+        def retrieve(inputs):
+            # Each invocation gets its own filter; the cached chain never stores
+            # a particular user's selection or mutates shared retriever state.
+            search_kwargs = {"k": 4}
+            source_names = inputs.get("source_names")
+            if source_names is not None:
+                search_kwargs["filter"] = {"source": {"$in": source_names}}
+            retriever = store.as_retriever(search_kwargs=search_kwargs)
+            history_aware = create_history_aware_retriever(llm, retriever, REPHRASE_PROMPT)
+            return history_aware.invoke(inputs)
+
+        history_aware_retriever = RunnableLambda(retrieve)
         answer_chain = create_stuff_documents_chain(llm, ANSWER_PROMPT)
         _chain = create_retrieval_chain(history_aware_retriever, answer_chain)
     return _chain
@@ -87,17 +101,31 @@ def to_messages(history: list[tuple[str, str]]) -> list[BaseMessage]:
 
 
 def answer(
-    question: str, chat_history: list[tuple[str, str]] | None = None
+    question: str,
+    chat_history: list[tuple[str, str]] | None = None,
+    *,
+    source_names: list[str] | None = None,
 ) -> tuple[str, list[Document]]:
-    """Answer a question. Returns (answer_text, source_documents)."""
+    """Answer from all sources (None) or an explicit list of indexed filenames."""
     cleaned = question.strip() if isinstance(question, str) else ""
     if not cleaned:
         raise ValueError("Question must not be blank.")
     messages = to_messages([] if chat_history is None else chat_history)
     if index_size() == 0:
         return NO_DOCUMENTS_MESSAGE, []
+    inputs = {"input": cleaned, "chat_history": messages}
+    if source_names is not None:
+        if not isinstance(source_names, (list, tuple)) or not all(
+            isinstance(name, str) and name for name in source_names
+        ):
+            raise ValueError("source_names must be a list of indexed filenames.")
+        indexed = list_indexed_sources() if source_names else {}
+        selected = sorted(set(source_names).intersection(indexed))
+        if not selected:
+            return NO_SELECTED_DOCUMENTS_MESSAGE, []
+        inputs["source_names"] = selected
     chain = build_chain()
-    result = chain.invoke({"input": cleaned, "chat_history": messages})
+    result = chain.invoke(inputs)
     if not isinstance(result, dict):
         return "", []
     raw_answer = result.get("answer", "")

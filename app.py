@@ -96,15 +96,15 @@ with st.sidebar:
     st.metric("Indexed chunks", n_chunks)
 
     try:
-        sources = list_indexed_sources()
+        indexed_sources = list_indexed_sources()
     except Exception as exc:
         st.error(f"Could not list indexed documents: {exc}")
-        sources = {}
-    if sources:
+        indexed_sources = {}
+    if indexed_sources:
         st.subheader("Indexed documents")
         source = st.selectbox(
-            "Source to remove", list(sources),
-            format_func=lambda name: f"{name} ({sources[name]} chunks)",
+            "Source to remove", list(indexed_sources),
+            format_func=lambda name: f"{name} ({indexed_sources[name]} chunks)",
         )
         st.caption("Removing a source clears this chat and removes its index entries only. Original files remain on disk.")
         if st.button("Remove selected source"):
@@ -121,6 +121,23 @@ with st.sidebar:
                 st.error(f"Removal failed: {exc}")
     if "index_notice" in st.session_state:
         st.success(st.session_state.pop("index_notice"))
+
+    st.divider()
+    st.subheader("Answer scope")
+    restrict_sources = st.checkbox("Restrict answers to selected documents", key="restrict_sources")
+    selected_sources = None
+    if restrict_sources:
+        selected_sources = st.multiselect(
+            "Documents to search", options=list(indexed_sources), key="rag_source_names",
+        )
+        if not selected_sources:
+            st.warning("Select at least one document to start chatting in this scope.")
+    scope = tuple(sorted(selected_sources)) if selected_sources is not None else None
+    if st.session_state.get("answer_scope") != scope:
+        st.session_state.messages = []
+        st.session_state.answer_scope = scope
+        st.info("Chat cleared because the document scope changed.")
+    st.caption("Changing the selected document scope starts a fresh conversation.")
 
     if st.button("Clear chat"):
         st.session_state.messages = []
@@ -184,12 +201,18 @@ def handle_chat_turn(messages: list[dict], question: str, answer_fn):
     return True, reply, sources
 
 
-if question := st.chat_input("Ask a question about your documents..."):
+if question := st.chat_input(
+    "Ask a question about your documents...",
+    disabled=selected_sources is not None and not selected_sources,
+):
     cleaned = question.strip()
     if not cleaned:
         st.stop()
     with st.spinner("Thinking..."):
-        outcome = handle_chat_turn(st.session_state.messages, cleaned, answer)
+        def answer_in_scope(question, history):
+            return answer(question, history, source_names=selected_sources)
+
+        outcome = handle_chat_turn(st.session_state.messages, cleaned, answer_in_scope)
     if outcome is None:
         st.stop()
     failed = not outcome[0]

@@ -214,6 +214,96 @@ class DocumentManagementTests(IngestTestCase):
         self.assertEqual(ingest.list_indexed_sources(), {"b.txt": 1})
         self.assertTrue(a.is_file())
 
+    def test_sidebar_removal_still_works_after_an_unrestricted_chat_turn(self):
+        from langchain_core.language_models.fake_chat_models import FakeListChatModel
+        from streamlit.testing.v1 import AppTest
+        from src import rag
+
+        ingest.ingest_paths([self.write("a.txt", "Apple evidence."), self.write("b.txt", "Banana evidence.")])
+        with (
+            mock.patch.object(rag, "_chain", None),
+            mock.patch.object(rag, "get_chat_model", return_value=FakeListChatModel(responses=["synthetic answer"])),
+        ):
+            app = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py")).run()
+            app.chat_input[0].set_value("What is documented?").run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.session_state["messages"]), 2)
+            # This rerun previously invoked the formatter with an overwritten
+            # inventory mapping, failing before the removal action could execute.
+            app.run()
+            app.selectbox[0].select("a.txt")
+            next(button for button in app.button if button.label == "Remove selected source").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.session_state["messages"], [])
+            self.assertEqual(ingest.list_indexed_sources(), {"b.txt": 1})
+
+
+class ScopedRetrievalTests(IngestTestCase):
+    def test_retrieval_scope_applies_per_invocation_to_cached_chain(self):
+        from langchain_core.language_models.fake_chat_models import FakeListChatModel
+        from src import rag
+
+        a = self.write("a.txt", "Unique apples evidence.")
+        b = self.write("b.txt", "Unique bananas evidence.")
+        c = self.write("c.txt", "Unique cherries evidence.")
+        ingest.ingest_paths([a, b, c])
+        model = FakeListChatModel(responses=["synthetic answer"])
+        with (
+            mock.patch.object(rag, "_chain", None),
+            mock.patch.object(rag, "get_chat_model", return_value=model),
+        ):
+            reply, docs = rag.answer("What is documented?", source_names=["a.txt"])
+            self.assertEqual(reply, "synthetic answer")
+            self.assertEqual([doc.metadata["source"] for doc in docs], ["a.txt"])
+            cached_chain = rag._chain
+            # A follow-up also uses the selected filter after question rephrasing.
+            _, docs = rag.answer("And the second part?", [("user", "Earlier question")], source_names=["b.txt"])
+            self.assertEqual([doc.metadata["source"] for doc in docs], ["b.txt"])
+            self.assertIs(rag._chain, cached_chain)
+            _, docs = rag.answer("Compare sources", source_names=["a.txt", "c.txt", "missing.txt"])
+            self.assertEqual({doc.metadata["source"] for doc in docs}, {"a.txt", "c.txt"})
+            _, docs = rag.answer("What is documented?")
+            self.assertEqual({doc.metadata["source"] for doc in docs}, {"a.txt", "b.txt", "c.txt"})
+            self.assertIs(rag._chain, cached_chain)
+
+    def test_empty_or_missing_scope_never_falls_back_to_all_documents(self):
+        from src import rag
+
+        ingest.ingest_paths([self.write("a.txt", "Indexed evidence.")])
+        with mock.patch.object(rag, "build_chain", side_effect=AssertionError("model must not be used")):
+            for selected in ([], ["missing.txt"], ["A.txt"]):
+                self.assertEqual(rag.answer("question", source_names=selected), (rag.NO_SELECTED_DOCUMENTS_MESSAGE, []))
+
+    def test_streamlit_scope_selection_changes_retrieval_and_clears_history(self):
+        from langchain_core.language_models.fake_chat_models import FakeListChatModel
+        from streamlit.testing.v1 import AppTest
+        from src import rag
+
+        ingest.ingest_paths([self.write("a.txt", "Unique apples evidence."), self.write("b.txt", "Unique bananas evidence.")])
+        with (
+            mock.patch.object(rag, "_chain", None),
+            mock.patch.object(rag, "get_chat_model", return_value=FakeListChatModel(responses=["synthetic answer"])),
+        ):
+            app = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py")).run()
+            self.assertFalse(app.exception)
+            app.checkbox[0].set_value(True).run()
+            self.assertTrue(app.chat_input[0].disabled)
+            app.multiselect[0].set_value(["a.txt"]).run()
+            self.assertFalse(app.chat_input[0].disabled)
+            app.chat_input[0].set_value("What is documented?").run()
+            self.assertFalse(app.exception)
+            self.assertEqual([src["source"] for src in app.session_state["messages"][-1]["sources"]], ["a.txt"])
+            app.multiselect[0].set_value(["b.txt"]).run()
+            self.assertEqual(app.session_state["messages"], [])
+            app.chat_input[0].set_value("Another question").run()
+            self.assertFalse(app.exception)
+            self.assertEqual([src["source"] for src in app.session_state["messages"][-1]["sources"]], ["b.txt"])
+            app.checkbox[0].set_value(False).run()
+            self.assertEqual(app.session_state["messages"], [])
+            app.chat_input[0].set_value("Search everything").run()
+            self.assertFalse(app.exception)
+            self.assertEqual({src["source"] for src in app.session_state["messages"][-1]["sources"]}, {"a.txt", "b.txt"})
+
 
 class CliTests(IngestTestCase):
     def run_cli(self, *args):

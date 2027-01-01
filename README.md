@@ -57,6 +57,13 @@ streamlit run app.py
 Upload documents in the sidebar, click **Ingest uploaded files**, and start chatting.
 Each answer includes an expandable **Sources** section showing the retrieved snippets.
 
+By default, questions search all indexed documents. In the sidebar's **Answer
+scope**, enable **Restrict answers to selected documents** and choose one or more
+filenames to search only those documents. An empty restricted selection disables
+chat rather than silently searching the entire index. Changing the selection (or
+switching back to all documents) clears the chat history so previous answers from
+another scope cannot affect follow-up questions.
+
 ### Option B: CLI ingestion
 
 Drop files into the `data/` folder, then:

@@ -13,6 +13,7 @@ if "src.ingest" not in sys.modules:
         fake_ingest = types.ModuleType("src.ingest")
         fake_ingest.get_vector_store = mock.MagicMock()
         fake_ingest.index_size = mock.MagicMock(return_value=1)
+        fake_ingest.list_indexed_sources = mock.MagicMock(return_value={})
         sys.modules["src.ingest"] = fake_ingest
 if "langchain_groq" not in sys.modules:
     try:
