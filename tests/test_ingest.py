@@ -39,6 +39,32 @@ class IngestTestCase(unittest.TestCase):
         embed_patcher.start()
         self.addCleanup(embed_patcher.stop)
         self.addCleanup(self._tmp.cleanup)
+        # Chroma keeps persistent database handles open across client instances.
+        # Release every client before deleting the temporary database on Windows.
+        import chromadb
+
+        clients = []
+        persistent_client = chromadb.PersistentClient
+
+        def tracked_client(*args, **kwargs):
+            client = persistent_client(*args, **kwargs)
+            clients.append(client)
+            return client
+
+        client_patcher = mock.patch.object(chromadb, "PersistentClient", tracked_client)
+        client_patcher.start()
+        self.addCleanup(client_patcher.stop)
+
+        def close_clients():
+            for client in reversed(clients):
+                if hasattr(client, "close"):
+                    client.close()
+                else:
+                    # Older supported Chroma versions lack a public close method.
+                    client._system.stop()
+            clients.clear()
+
+        self.addCleanup(close_clients)
 
     def write(self, name: str, text: str) -> Path:
         path = self.tmp / name
@@ -137,10 +163,74 @@ class ReingestTests(IngestTestCase):
         self.assertFalse((self.tmp / "chroma_db").exists())
 
 
+class DocumentManagementTests(IngestTestCase):
+    def test_inventory_and_removal_do_not_load_embeddings_or_delete_files(self):
+        a = self.write("a.txt", "A unique source for this test.")
+        b = self.write("b.txt", "Another independent source.")
+        long = self.write("long.md", "\n\n".join(f"Paragraph {i}. " + "word " * 60 for i in range(12)))
+        ingest.ingest_paths([a, b])
+        long_count = ingest.ingest_paths([long])
+        self.assertGreater(long_count, 1)
+        with mock.patch.object(ingest, "get_embeddings", side_effect=AssertionError("must not load embeddings")):
+            self.assertEqual(ingest.list_indexed_sources(), {"a.txt": 1, "b.txt": 1, "long.md": long_count})
+            self.assertEqual(ingest.remove_indexed_source("A.txt"), 0)
+            self.assertEqual(ingest.remove_indexed_source("long.md"), long_count)
+            self.assertEqual(ingest.remove_indexed_source("long.md"), 0)
+            self.assertEqual(ingest.list_indexed_sources(), {"a.txt": 1, "b.txt": 1})
+        self.assertTrue(long.is_file())
+        self.assertEqual(self.stored(), [("A unique source for this test.", "a.txt"), ("Another independent source.", "b.txt")])
+        ingest.ingest_paths([long])
+        self.assertEqual(ingest.list_indexed_sources()["long.md"], long_count)
+
+    def test_missing_index_is_not_created(self):
+        with mock.patch.object(ingest, "get_embeddings", side_effect=AssertionError("must not load embeddings")):
+            self.assertEqual(ingest.list_indexed_sources(), {})
+            self.assertEqual(ingest.remove_indexed_source("missing.txt"), 0)
+        self.assertFalse(config.CHROMA_DIR.exists())
+
+    def test_existing_database_without_collection_is_not_modified(self):
+        import chromadb
+
+        client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
+        client.create_collection("unrelated")
+        self.assertEqual(ingest.list_indexed_sources(), {})
+        self.assertEqual(ingest.remove_indexed_source("missing.txt"), 0)
+        self.assertEqual([getattr(c, "name", c) for c in client.list_collections()], ["unrelated"])
+
+    def test_sidebar_removal_updates_inventory_and_preserves_files(self):
+        from streamlit.testing.v1 import AppTest
+
+        a = self.write("a.txt", "A unique source.")
+        b = self.write("b.txt", "Another independent source.")
+        ingest.ingest_paths([a, b])
+        app = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"))
+        app.run()
+        self.assertFalse(app.exception)
+        app.session_state["messages"] = [{"role": "assistant", "content": "Old answer"}]
+        app.selectbox[0].select("a.txt")
+        next(button for button in app.button if button.label == "Remove selected source").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["messages"], [])
+        self.assertEqual(ingest.list_indexed_sources(), {"b.txt": 1})
+        self.assertTrue(a.is_file())
+
+
 class CliTests(IngestTestCase):
     def run_cli(self, *args):
         with mock.patch.object(sys, "argv", ["src.ingest", *map(str, args)]):
             return ingest.main()
+
+    def test_list_and_remove_cli(self):
+        path = self.write("with spaces.txt", "A document to remove.")
+        ingest.ingest_paths([path])
+        with mock.patch("builtins.print") as printed:
+            self.assertEqual(self.run_cli("--list"), 0)
+            printed.assert_called_with("with spaces.txt\t1 chunk(s)")
+            self.assertEqual(self.run_cli("--remove", "with spaces.txt"), 0)
+            self.assertEqual(self.run_cli("--remove", "with spaces.txt"), 1)
+            self.assertEqual(self.run_cli("--remove"), 1)
+        self.assertEqual(ingest.index_size(), 0)
+        self.assertTrue(path.is_file())
 
     def test_missing_file_is_reported_and_returns_error(self):
         with mock.patch("builtins.print") as printed:

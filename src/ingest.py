@@ -3,10 +3,13 @@
 Run from the project root:
     python -m src.ingest            # ingest everything in DATA_DIR
     python -m src.ingest a.pdf b.md # ingest specific files
+    python -m src.ingest --list        # list indexed sources
+    python -m src.ingest --remove a.pdf # remove a source from the index
 """
 
 import hashlib
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from langchain_chroma import Chroma
@@ -145,9 +148,88 @@ def index_size() -> int:
         return 0
 
 
+@contextmanager
+def _existing_collection():
+    """Open the index without creating a collection or loading an embedding model."""
+    if not config.CHROMA_DIR.exists():
+        yield None
+        return
+    import chromadb
+
+    client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
+    try:
+        names = [getattr(collection, "name", collection) for collection in client.list_collections()]
+        if config.COLLECTION_NAME not in names:
+            yield None
+        else:
+            yield client.get_collection(config.COLLECTION_NAME, embedding_function=None)
+    finally:
+        if hasattr(client, "close"):
+            client.close()
+
+
+def list_indexed_sources() -> dict[str, int]:
+    """Return indexed source names and their chunk counts, sorted by source name."""
+    with _existing_collection() as collection:
+        if collection is None:
+            return {}
+        counts: dict[str, int] = {}
+        offset = 0
+        while True:
+            batch = collection.get(limit=1000, offset=offset, include=["metadatas"])
+            metadata = batch["metadatas"] or []
+            for item in metadata:
+                source = item.get("source") if item else None
+                if isinstance(source, str) and source:
+                    counts[source] = counts.get(source, 0) + 1
+            size = len(batch["ids"])
+            if size < 1000:
+                break
+            offset += size
+        return dict(sorted(counts.items()))
+
+
+def remove_indexed_source(source: str) -> int:
+    """Remove only chunks with the exact source name; leave source files untouched."""
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError("Provide an exact indexed source name.")
+    with _existing_collection() as collection:
+        if collection is None:
+            return 0
+        ids = collection.get(where={"source": source}, include=[])["ids"]
+        for offset in range(0, len(ids), 1000):
+            collection.delete(ids=ids[offset:offset + 1000])
+        return len(ids)
+
+
 def main() -> int:
     """CLI entry point. Returns 0 on success, 1 if any file could not be ingested."""
     args = sys.argv[1:]
+    if args and args[0] in {"--list", "--remove"}:
+        if args == ["--list"]:
+            try:
+                sources = list_indexed_sources()
+                for source, count in sources.items():
+                    print(f"{source}\t{count} chunk(s)")
+                if not sources:
+                    print("No indexed documents.")
+                return 0
+            except Exception as exc:
+                print(f"Could not list indexed documents: {exc}")
+                return 1
+        if len(args) == 2 and args[0] == "--remove":
+            try:
+                removed = remove_indexed_source(args[1])
+                if not removed:
+                    print(f"Indexed source not found: {args[1]}")
+                    return 1
+                print(f"Removed {removed} chunk(s) from {args[1]}; source file unchanged.")
+                return 0
+            except Exception as exc:
+                print(f"Could not remove indexed source: {exc}")
+                return 1
+        print("Usage: python -m src.ingest --list | --remove SOURCE")
+        return 1
     failed = False
     if args:
         count = 0

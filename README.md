@@ -76,6 +76,23 @@ If a path does not exist, is a directory, or cannot be read (for example a corru
 PDF or a text file that is not UTF-8), the CLI prints a short message, still
 ingests the other files, and exits with code `1`. Otherwise it exits with code `0`.
 
+### Manage indexed sources
+
+List stored source names and chunk counts, then remove an exact source name without
+rebuilding the index or downloading an embedding model:
+
+```powershell
+python -m src.ingest --list
+python -m src.ingest --remove "report.pdf"
+```
+
+The sidebar also lists indexed documents and allows removal of one selected source,
+clearing the current chat so it cannot reuse earlier answers about that document.
+Removal affects the vector index only, not the original file on disk. To prevent it
+being re-indexed when ingesting a directory, move the file out of `data/` yourself.
+After using the CLI removal while a chat is open, use **Clear chat** before asking
+more questions about the remaining documents. Source names are case-sensitive.
+
 ### Tests
 
 The tests run offline with a fake embedding function and a temporary index, so
@@ -115,5 +132,5 @@ chroma_db/        Persistent vector index (auto-created)
 - If you change `EMBED_MODEL`, delete the `chroma_db/` folder and re-ingest —
   embeddings from different models are incompatible.
 - To rebuild the index from scratch, delete `chroma_db/` and re-ingest.
-- Files deleted from `data/` stay in the index until you rebuild it, because
-  re-ingesting only replaces the files you ingest.
+- Files deleted from `data/` stay indexed until you explicitly remove their source
+  or rebuild the index, because re-ingesting only replaces the files you ingest.

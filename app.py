@@ -10,7 +10,9 @@ from pathlib import Path
 import streamlit as st
 
 from src import config
-from src.ingest import SUPPORTED_EXTENSIONS, index_size, ingest_paths
+from src.ingest import (
+    SUPPORTED_EXTENSIONS, index_size, ingest_paths, list_indexed_sources, remove_indexed_source,
+)
 from src.rag import answer
 
 st.set_page_config(page_title="RAG Chat Assistant", page_icon=":books:", layout="wide")
@@ -92,6 +94,33 @@ with st.sidebar:
     except Exception:
         n_chunks = 0
     st.metric("Indexed chunks", n_chunks)
+
+    try:
+        sources = list_indexed_sources()
+    except Exception as exc:
+        st.error(f"Could not list indexed documents: {exc}")
+        sources = {}
+    if sources:
+        st.subheader("Indexed documents")
+        source = st.selectbox(
+            "Source to remove", list(sources),
+            format_func=lambda name: f"{name} ({sources[name]} chunks)",
+        )
+        st.caption("Removing a source clears this chat and removes its index entries only. Original files remain on disk.")
+        if st.button("Remove selected source"):
+            try:
+                removed = remove_indexed_source(source)
+                if removed:
+                    st.session_state.messages = []
+                st.session_state.index_notice = (
+                    f"Removed {removed} chunk(s); original file unchanged." if removed
+                    else "Source was already removed."
+                )
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Removal failed: {exc}")
+    if "index_notice" in st.session_state:
+        st.success(st.session_state.pop("index_notice"))
 
     if st.button("Clear chat"):
         st.session_state.messages = []
