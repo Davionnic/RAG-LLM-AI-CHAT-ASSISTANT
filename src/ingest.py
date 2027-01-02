@@ -86,22 +86,24 @@ def ingest_paths(paths: list[Path]) -> int:
         if existing is not None and existing != resolved:
             raise ValueError(f"Duplicate filename across directories: {p.name!r}")
         seen_names[key] = resolved
-    docs = load_documents(paths)
-    if not docs:
+    sources = sorted({p.name for p in paths if p.suffix.lower() in SUPPORTED_EXTENSIONS})
+    if not sources:
         return 0
-    chunks = split_documents(docs)
+    docs = load_documents(paths)
+    chunks = split_documents(docs) if docs else []
 
     # Identical chunks (for example the same file listed twice) share an ID.
     unique: dict[str, Document] = {}
     for chunk in chunks:
         unique.setdefault(chunk_id(chunk), chunk)
 
-    sources = sorted({doc.metadata["source"] for doc in docs})
     if not unique:
-        if index_size() == 0:
-            return 0
-        store = get_vector_store()
-        store.delete(where={"source": {"$in": sources}})
+        with _existing_collection() as collection:
+            if collection is None:
+                return 0
+            ids = collection.get(where={"source": {"$in": sources}}, include=[])["ids"]
+            for offset in range(0, len(ids), 1000):
+                collection.delete(ids=ids[offset:offset + 1000])
         return 0
     store = get_vector_store()
     existing_ids = set(store.get(where={"source": {"$in": sources}}, include=[])["ids"])

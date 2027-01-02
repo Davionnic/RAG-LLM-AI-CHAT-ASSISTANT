@@ -162,6 +162,22 @@ class ReingestTests(IngestTestCase):
             self.assertEqual(ingest.ingest_paths([empty]), 0)
         self.assertFalse((self.tmp / "chroma_db").exists())
 
+    def test_reingesting_zero_doc_file_purges_stale_chunks_without_embeddings(self):
+        pdf = self.tmp / "notes.pdf"
+        pdf.write_bytes(b"%PDF-1.4")
+        doc_cls = ingest.Document
+        first_loader = mock.Mock(return_value=mock.Mock(load=mock.Mock(return_value=[doc_cls(page_content="old text")])))
+        empty_loader = mock.Mock(return_value=mock.Mock(load=mock.Mock(return_value=[])))
+        with mock.patch.dict(ingest.LOADERS, {".pdf": first_loader}):
+            self.assertEqual(ingest.ingest_paths([pdf]), 1)
+        with (
+            mock.patch.dict(ingest.LOADERS, {".pdf": empty_loader}),
+            mock.patch.object(ingest, "get_embeddings", side_effect=AssertionError("must not load embeddings")),
+        ):
+            self.assertEqual(ingest.ingest_paths([pdf]), 0)
+        self.assertEqual(ingest.index_size(), 0)
+        self.assertEqual(self.stored(), [])
+
 
 class DocumentManagementTests(IngestTestCase):
     def test_inventory_and_removal_do_not_load_embeddings_or_delete_files(self):
