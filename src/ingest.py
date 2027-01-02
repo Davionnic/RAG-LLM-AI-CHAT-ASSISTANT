@@ -139,13 +139,9 @@ def ingest_directory() -> tuple[int, bool]:
 
 def index_size() -> int:
     """Number of chunks currently in the vector store (0 if none)."""
-    if not config.CHROMA_DIR.exists():
-        return 0
     try:
-        import chromadb
-
-        client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
-        return client.get_collection(config.COLLECTION_NAME).count()
+        with _existing_collection() as collection:
+            return 0 if collection is None else collection.count()
     except Exception:
         return 0
 

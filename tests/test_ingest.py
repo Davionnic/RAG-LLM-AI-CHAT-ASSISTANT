@@ -141,6 +141,26 @@ class ReingestTests(IngestTestCase):
         ):
             self.assertEqual(ingest.index_size(), 0)
 
+    def test_index_size_closes_chroma_client(self):
+        import chromadb
+
+        path = self.write("notes.txt", "Close client after count.")
+        self.assertEqual(ingest.ingest_paths([path]), 1)
+        real_client = chromadb.PersistentClient
+        opened = []
+
+        def tracking_client(*args, **kwargs):
+            client = real_client(*args, **kwargs)
+            close_spy = mock.Mock(wraps=client.close)
+            client.close = close_spy
+            opened.append(close_spy)
+            return client
+
+        with mock.patch.object(chromadb, "PersistentClient", side_effect=tracking_client):
+            self.assertEqual(ingest.index_size(), 1)
+        self.assertEqual(len(opened), 1)
+        opened[0].assert_called_once()
+
     def test_ingest_paths_rejects_duplicate_basenames_across_directories(self):
         d1 = self.tmp / "dir1"
         d2 = self.tmp / "dir2"
