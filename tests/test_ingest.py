@@ -398,6 +398,13 @@ class CliTests(IngestTestCase):
         self.assertIn("duplicate filename", messages.lower())
         self.assertEqual(self.stored(), [("First document.", "notes.txt")])
 
+    def test_same_resolved_file_twice_on_cli_succeeds(self):
+        good = self.write("good.txt", "Same file twice.")
+        alias = good.parent / "." / good.name
+        with mock.patch("builtins.print"):
+            self.assertEqual(self.run_cli(good, good, alias), 0)
+        self.assertEqual(ingest.index_size(), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -231,7 +231,7 @@ def main() -> int:
     failed = False
     if args:
         count = 0
-        seen_names: dict[str, str] = {}
+        seen_names: dict[str, tuple[str, Path]] = {}
         for arg in args:
             path = Path(arg)
             if not path.exists():
@@ -243,14 +243,18 @@ def main() -> int:
                 failed = True
                 continue
             name_key = path.name.lower()
+            resolved = path.resolve()
             if name_key in seen_names:
+                prev_arg, prev_resolved = seen_names[name_key]
+                if prev_resolved == resolved:
+                    continue
                 print(
                     f"Skipping duplicate filename {path.name!r} ({arg}); "
-                    f"conflicts with {seen_names[name_key]}"
+                    f"conflicts with {prev_arg}"
                 )
                 failed = True
                 continue
-            seen_names[name_key] = arg
+            seen_names[name_key] = (arg, resolved)
             # Ingest one file at a time so one unreadable file (for example a
             # corrupt PDF) does not stop the others or end in a traceback.
             try:
